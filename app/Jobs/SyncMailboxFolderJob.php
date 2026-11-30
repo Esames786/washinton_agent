@@ -43,11 +43,8 @@ class SyncMailboxFolderJob implements ShouldQueue
         // billion and block every later import (App\Support\MailboxSent).
         $lastUid = MailboxSent::lastImportedUid($folder->id);
 
-        $msgs = $this->newMessages($f, $lastUid);
-
-        foreach ($msgs as $m) {
-            $uid = (int) $m->getUid();
-            if ($lastUid > 0 && $uid <= $lastUid) continue;
+        foreach ($this->newMessages($client, $f, $lastUid) as $uid => $item) {
+            $m = $item['message'];
 
             [$fromEmail, $fromName] = $this->extractAddressData($m->getFrom());
             $toEmail   = $this->extractSingleEmail($m->getTo());
@@ -57,10 +54,15 @@ class SyncMailboxFolderJob implements ShouldQueue
 
             $hasAttachments = false;
             $attachments    = collect();
-            try {
-                $attachments    = collect($m->getAttachments());
-                $hasAttachments = $attachments->count() > 0;
-            } catch (\Throwable $e) {}
+            if ($item['body']) {
+                try {
+                    $attachments    = collect($m->getAttachments());
+                    $hasAttachments = $attachments->count() > 0;
+                } catch (\Throwable $e) {}
+            } else {
+                // Too big to download here; the mailbox screen reads its attachments live when opened.
+                $hasAttachments = true;
+            }
 
             $messageId = null;
             try { $messageId = (string) ($m->getMessageId() ?? null); } catch (\Throwable $e) {}
@@ -119,30 +121,67 @@ class SyncMailboxFolderJob implements ShouldQueue
         $folder->save();
     }
 
+    /** Larger messages are imported from their headers only (no body / attachments). */
+    public const MAX_BODY_BYTES = 10 * 1024 * 1024;
+
     /**
-     * The newest messages not imported yet (at most $limit), with bodies, newest first.
+     * The messages not imported yet, newest first (at most $limit), fetched ONE AT A TIME.
+     * Yields uid => ['message' => Message, 'body' => bool].
      *
-     * It used to download the WHOLE folder (bodies + attachments) and only then keep 200. On a
-     * big inbox every 5-minute run hit the 128 MB limit, imported nothing and started over,
-     * keeping the CrazyRays account busy (florida slow, 30 Nov 2026). Now the UID list is read
-     * first (numbers only), and only messages newer than the last imported one are downloaded.
+     * It used to download the whole folder (bodies + attachments) in one go and keep 200. One
+     * sent e-mail with a huge attachment (mailbox #106 Sent, 14 Nov 2026) then crashed every
+     * 5-minute run at the 128 MB limit — nothing after it synced for 16 days and the account
+     * stayed busy (florida slow, 30 Nov 2026). Now: the UID list (numbers only), then each new
+     * message's size, then each message on its own; over MAX_BODY_BYTES only its headers.
      */
-    public function newMessages($imapFolder, int $lastUid)
+    public function newMessages($client, $imapFolder, int $lastUid): \Generator
     {
-        $take = $this->limit;
-        if ($lastUid > 0) {
-            $new = collect($imapFolder->messages()->all()->search())
-                ->filter(fn ($uid) => (int) $uid > $lastUid)
-                ->count();
-            if ($new === 0) {
-                return collect();
-            }
-            $take = min($take, $new);
+        $uids = collect($imapFolder->messages()->all()->search())
+            ->map(fn ($uid) => (int) $uid)
+            ->filter(fn ($uid) => $uid > $lastUid)
+            ->sortDesc()
+            ->take($this->limit)
+            ->values();
+
+        if ($uids->isEmpty()) {
+            return;
         }
 
-        return $imapFolder->messages()->all()->setFetchBody(true)->setFetchFlags(true)
-            ->setFetchOrderDesc()->limit($take)->get()
-            ->sortByDesc(fn ($m) => (int) $m->getUid());
+        $sizes = $this->messageSizes($client, $uids->all());
+
+        foreach ($uids as $uid) {
+            $size     = $sizes[$uid] ?? null;
+            $withBody = $size !== null && $size <= self::MAX_BODY_BYTES;
+            if (! $withBody) {
+                Log::info('[mailbox:sync] importing headers only', [
+                    'account' => $this->emailAccountId, 'folder' => $this->folderKey, 'uid' => $uid, 'bytes' => $size,
+                ]);
+            }
+
+            yield $uid => [
+                'message' => $imapFolder->messages()->setFetchBody($withBody)->setFetchFlags(true)->getMessageByUid($uid),
+                'body'    => $withBody,
+            ];
+        }
+    }
+
+    /** uid => size in bytes (RFC822.SIZE), asked of the server without downloading anything. */
+    private function messageSizes($client, array $uids): array
+    {
+        try {
+            $connection = $client->getConnection();
+            if (! method_exists($connection, 'fetch')) {
+                return [];
+            }
+            $sizes = $connection->fetch(['RFC822.SIZE'], $uids, null, \Webklex\PHPIMAP\IMAP::ST_UID)->validatedData();
+
+            return collect((array) $sizes)->mapWithKeys(fn ($size, $uid) => [(int) $uid => (int) $size])->all();
+        } catch (\Throwable $e) {
+            // Unknown size → headers only, which can never run out of memory.
+            Log::warning('[mailbox:sync] could not read message sizes: ' . $e->getMessage(), ['account' => $this->emailAccountId]);
+
+            return [];
+        }
     }
 
     private function imapClient(EmailAccount $acc)

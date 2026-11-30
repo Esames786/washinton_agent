@@ -7,69 +7,92 @@ use Mockery;
 use Tests\TestCase;
 
 /**
- * 30 Nov 2026, florida slow: mailbox:sync downloaded every message of a folder (bodies and
- * attachments) every 5 minutes, then kept 200 — on a big inbox it died at 128 MB each run and
- * imported nothing. Now only messages newer than the last imported UID are downloaded. The
- * IMAP folder is faked; nothing connects to a mail server.
+ * 30 Nov 2026, florida slow: mailbox:sync downloaded every message of a folder in one go; one
+ * sent e-mail with a huge attachment (mailbox #106) crashed every 5-minute run at 128 MB for
+ * 16 days. Now only new messages are fetched, one at a time, and over 10 MB only the headers.
+ * The IMAP server is faked; nothing connects to a mail server.
  */
 class MailboxSyncFetchTest extends TestCase
 {
-    /** A fake IMAP folder whose search() returns $uids and whose get() returns $fetched. */
-    private function folder(array $uids, array $fetched = [])
+    private array $fetched = [];
+
+    /** Fake client + folder: search() returns $uids, the size lookup returns $sizes (or throws). */
+    private function imap(array $uids, $sizes): array
     {
-        $query = Mockery::mock();
-        $query->shouldReceive('all')->andReturnSelf();
-        $query->shouldReceive('search')->andReturn(collect($uids));
-        foreach (['setFetchBody', 'setFetchFlags', 'setFetchOrderDesc', 'limit'] as $m) {
-            $query->shouldReceive($m)->andReturnSelf();
-        }
-        $query->shouldReceive('get')->andReturn(collect(array_map(fn ($u) => new class($u) {
-            public function __construct(private int $uid) {}
-            public function getUid() { return $this->uid; }
-        }, $fetched)));
+        $this->fetched = [];
 
         $folder = Mockery::mock();
-        $folder->shouldReceive('messages')->andReturn($query);
+        $folder->shouldReceive('messages')->andReturnUsing(function () use ($uids) {
+            $q = Mockery::mock();
+            $q->shouldReceive('all')->andReturnSelf();
+            $q->shouldReceive('search')->andReturn(collect($uids));
+            $q->shouldReceive('setFetchFlags')->andReturnSelf();
+            $withBody = null;
+            $q->shouldReceive('setFetchBody')->andReturnUsing(function ($b) use (&$withBody, $q) { $withBody = $b; return $q; });
+            $q->shouldReceive('getMessageByUid')->andReturnUsing(function ($uid) use (&$withBody) {
+                $this->fetched[$uid] = $withBody;
+                return (object) ['uid' => $uid];
+            });
+            return $q;
+        });
 
-        return [$folder, $query];
+        $response = Mockery::mock(\Webklex\PHPIMAP\Connection\Protocols\Response::class);
+        $sizes instanceof \Throwable
+            ? $response->shouldReceive('validatedData')->andThrow($sizes)
+            : $response->shouldReceive('validatedData')->andReturn($sizes);
+        $connection = Mockery::mock(\Webklex\PHPIMAP\Connection\Protocols\ImapProtocol::class);
+        $connection->shouldReceive('fetch')->andReturn($response);
+        $client = Mockery::mock();
+        $client->shouldReceive('getConnection')->andReturn($connection);
+
+        return [$client, $folder];
+    }
+
+    private function run_(array $uids, $sizes, int $lastUid, int $limit = 200): array
+    {
+        [$client, $folder] = $this->imap($uids, $sizes);
+        $out = [];
+        foreach ((new SyncMailboxFolderJob(1, 'sent', $limit))->newMessages($client, $folder, $lastUid) as $uid => $item) {
+            $out[$uid] = $item['body'];
+        }
+
+        return $out;
     }
 
     public function test_nothing_new_downloads_nothing(): void
     {
-        [$folder, $query] = $this->folder([498, 499, 500]);
-
-        $this->assertCount(0, (new SyncMailboxFolderJob(1, 'inbox'))->newMessages($folder, 500));
-        $query->shouldNotHaveReceived('get');
+        $this->assertSame([], $this->run_([498, 499, 500], [], 500));
+        $this->assertSame([], $this->fetched);
     }
 
-    public function test_only_the_new_messages_are_downloaded_newest_first(): void
+    public function test_only_new_messages_one_at_a_time_newest_first(): void
     {
-        [$folder, $query] = $this->folder([499, 500, 501, 502], [501, 502]);
+        $out = $this->run_([499, 500, 501, 502], [501 => 20000, 502 => 35000], 500);
 
-        $msgs = (new SyncMailboxFolderJob(1, 'inbox'))->newMessages($folder, 500);
-
-        $query->shouldHaveReceived('limit')->with(2)->once();
-        $query->shouldHaveReceived('setFetchOrderDesc')->once();
-        $query->shouldHaveReceived('setFetchBody')->with(true);
-        $this->assertSame([502, 501], $msgs->map(fn ($m) => $m->getUid())->values()->all());
+        $this->assertSame([502 => true, 501 => true], $out);
+        $this->assertSame([502, 501], array_keys($this->fetched));
     }
 
-    public function test_first_sync_takes_the_newest_200_not_the_whole_folder(): void
+    public function test_a_huge_message_is_imported_from_its_headers_only(): void
     {
-        [$folder, $query] = $this->folder(range(1, 5000));
+        $out = $this->run_([13, 14, 15], [14 => 80 * 1024 * 1024, 15 => 4000], 13);
 
-        (new SyncMailboxFolderJob(1, 'inbox'))->newMessages($folder, 0);
-
-        $query->shouldNotHaveReceived('search');
-        $query->shouldHaveReceived('limit')->with(200)->once();
+        $this->assertSame([15 => true, 14 => false], $out);
+        $this->assertFalse($this->fetched[14]);   // the body of the 80 MB mail is never downloaded
     }
 
-    public function test_a_burst_of_new_mail_is_capped_at_the_limit(): void
+    public function test_unknown_sizes_mean_headers_only(): void
     {
-        [$folder, $query] = $this->folder(range(1, 1000));
+        $out = $this->run_([1, 2], new \RuntimeException('no size'), 0);
 
-        (new SyncMailboxFolderJob(1, 'inbox', 50))->newMessages($folder, 100);
+        $this->assertSame([2 => false, 1 => false], $out);
+    }
 
-        $query->shouldHaveReceived('limit')->with(50)->once();
+    public function test_first_sync_and_bursts_are_capped_at_the_limit(): void
+    {
+        $out = $this->run_(range(1, 5000), array_fill_keys(range(1, 5000), 1000), 0, 50);
+
+        $this->assertCount(50, $out);
+        $this->assertSame(5000, array_key_first($out));
     }
 }
