@@ -43,9 +43,7 @@ class SyncMailboxFolderJob implements ShouldQueue
         // billion and block every later import (App\Support\MailboxSent).
         $lastUid = MailboxSent::lastImportedUid($folder->id);
 
-        $msgs = $f->messages()->all()->setFetchBody(true)->setFetchFlags(true)->get()
-            ->sortByDesc(fn($m) => (int) $m->getUid())
-            ->take($this->limit);
+        $msgs = $this->newMessages($f, $lastUid);
 
         foreach ($msgs as $m) {
             $uid = (int) $m->getUid();
@@ -119,6 +117,32 @@ class SyncMailboxFolderJob implements ShouldQueue
 
         $folder->last_synced_at = now();
         $folder->save();
+    }
+
+    /**
+     * The newest messages not imported yet (at most $limit), with bodies, newest first.
+     *
+     * It used to download the WHOLE folder (bodies + attachments) and only then keep 200. On a
+     * big inbox every 5-minute run hit the 128 MB limit, imported nothing and started over,
+     * keeping the CrazyRays account busy (florida slow, 30 Nov 2026). Now the UID list is read
+     * first (numbers only), and only messages newer than the last imported one are downloaded.
+     */
+    public function newMessages($imapFolder, int $lastUid)
+    {
+        $take = $this->limit;
+        if ($lastUid > 0) {
+            $new = collect($imapFolder->messages()->all()->search())
+                ->filter(fn ($uid) => (int) $uid > $lastUid)
+                ->count();
+            if ($new === 0) {
+                return collect();
+            }
+            $take = min($take, $new);
+        }
+
+        return $imapFolder->messages()->all()->setFetchBody(true)->setFetchFlags(true)
+            ->setFetchOrderDesc()->limit($take)->get()
+            ->sortByDesc(fn ($m) => (int) $m->getUid());
     }
 
     private function imapClient(EmailAccount $acc)
