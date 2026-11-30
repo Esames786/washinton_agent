@@ -81,6 +81,14 @@ class MailboxSyncFetchTest extends TestCase
         $this->assertFalse($this->fetched[14]);   // the body of the 80 MB mail is never downloaded
     }
 
+    public function test_a_9_mb_mail_is_headers_only_too(): void
+    {
+        // A ~9 MB sent mail still crashed the 128 MB run after the first fix (30 Nov 12:05).
+        $out = $this->run_([20, 21], [20 => 9 * 1024 * 1024, 21 => 3 * 1024 * 1024], 19);
+
+        $this->assertSame([21 => true, 20 => false], $out);
+    }
+
     public function test_unknown_sizes_mean_headers_only(): void
     {
         $out = $this->run_([1, 2], new \RuntimeException('no size'), 0);

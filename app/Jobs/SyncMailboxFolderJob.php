@@ -28,6 +28,13 @@ class SyncMailboxFolderJob implements ShouldQueue
 
     public function handle(): void
     {
+        // The whole sync runs in one scheduler process: one fatal error stops every mailbox
+        // after it. Head-room for decoding one message; never lowers a higher limit.
+        $limit = ini_get('memory_limit');
+        if ($limit !== '-1' && $this->bytes($limit) < 512 * 1024 * 1024) {
+            @ini_set('memory_limit', '512M');
+        }
+
         $acc = EmailAccount::find($this->emailAccountId);
         if (!$acc || $acc->status !== 'active') return;
 
@@ -121,8 +128,11 @@ class SyncMailboxFolderJob implements ShouldQueue
         $folder->save();
     }
 
-    /** Larger messages are imported from their headers only (no body / attachments). */
-    public const MAX_BODY_BYTES = 10 * 1024 * 1024;
+    /**
+     * Larger messages are imported from their headers only (no body / attachments). Decoding
+     * makes several copies of a message: a ~9 MB sent mail still crashed the 128 MB run.
+     */
+    public const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
     /**
      * The messages not imported yet, newest first (at most $limit), fetched ONE AT A TIME.
@@ -163,6 +173,21 @@ class SyncMailboxFolderJob implements ShouldQueue
                 'body'    => $withBody,
             ];
         }
+    }
+
+    /** "128M" / "1G" / "134217728" → bytes. */
+    private function bytes(string $value): int
+    {
+        $value = trim($value);
+        $unit  = strtoupper(substr($value, -1));
+        $num   = (int) $value;
+
+        return match ($unit) {
+            'G'     => $num * 1024 * 1024 * 1024,
+            'M'     => $num * 1024 * 1024,
+            'K'     => $num * 1024,
+            default => $num,
+        };
     }
 
     /** uid => size in bytes (RFC822.SIZE), asked of the server without downloading anything. */
