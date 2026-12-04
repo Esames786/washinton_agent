@@ -464,6 +464,17 @@
         <img src="{{ url('assets/images/svgs/loader.svg') }}" alt="loader">
     </div>
     <!--- End Global-loader-->
+    <script>
+        // The spinner used to wait for EVERY file of the page (about 90 scripts and styles, plus
+        // images and fonts). On a lossy connection one slow file kept the whole screen blank
+        // (Florida/Hello "stuck" screens, Dec 2026). Hide it once the page is ready, and never
+        // keep it longer than 4 seconds.
+        (function () {
+            function hideLoader() { var l = document.getElementById("global-loader"); if (l) { l.style.display = "none"; } }
+            document.addEventListener("DOMContentLoaded", hideLoader);
+            setTimeout(hideLoader, 4000);
+        })();
+    </script>
     <!-- Page -->
     <div class="page">
         <div class="page-main">
