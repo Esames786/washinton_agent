@@ -2586,8 +2586,23 @@ Agent: Thank you for your cooperation. We appreciate your attention to these det
     <script>
         $(document).ready(function() {
             $(".app-sidebar__toggle").trigger('click');
+
+            // Desktop: the sidebar is wide while the mouse is over it and narrow otherwise.
+            // It used to flip wide/narrow on every mouse enter/leave. One missed event (the mouse
+            // already over the sidebar when the page appeared, Dec 2026) reversed it for the rest
+            // of the page: wide with the mouse away, narrow under the mouse, and between the two
+            // widths it kept flipping ("shaking"). Now the state follows where the mouse really
+            // is, checked after every other hover handler on the page has run.
+            function syncSidebarToMouse() {
+                var over = document.querySelector('.app-sidebar:hover') !== null;
+                $('.app').toggleClass('sidenav-toggled', !over);
+            }
             $('.app-sidebar ').hover(function() {
-                $(".app-sidebar__toggle").trigger('click');
+                if (window.innerWidth < 768) {   // phones: unchanged, the sidebar toggles
+                    $(".app-sidebar__toggle").trigger('click');
+                    return;
+                }
+                setTimeout(syncSidebarToMouse, 0);
             });
         });
 
