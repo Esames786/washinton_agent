@@ -7,7 +7,7 @@
 <meta name="csrf-token" content="{{ csrf_token() }}" />
 
 <!-- Title -->
-<title>@if (trim($__env->yieldContent('template_title')))@yield('template_title') | @endif {{ config('app.name', Lang::get('titles.app')) }}</title>
+<title>@if (trim($__env->yieldContent('template_title')))@yield('template_title') | @endif {{ trim($__env->yieldContent('title_brand')) ?: config('app.name', Lang::get('titles.app')) }}</title>
 
 
 
