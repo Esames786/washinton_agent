@@ -3,6 +3,8 @@
 @section('template_title')
     PAYMENT
 @endsection
+{{-- Customers see this page, so the browser tab names Hello Transport, not the portal. --}}
+@section('title_brand', 'Hello Transport')
 @include('partials.mainsite_pages.return_function2')
 @section('content')
     <style>

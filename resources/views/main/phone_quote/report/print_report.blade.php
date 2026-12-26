@@ -111,7 +111,12 @@
             <div class="card" >
                 <div class="card-header">
 
-                    <h3 class="c_name">ShipA1-Transportation Company</h3>
+                    <?php
+                    // Customer orders are always Hello Transport's, so the printed summary
+                    // shows Hello Transport's details, whatever brand the agent sees.
+                    $company = (array) config('brands.brands.hellotransport', []);
+                    ?>
+                    <h3 class="c_name">{{ $company['name'] ?? 'Hello Transport' }}</h3>
 
                     {{--<img src="/frontend/img/logo/hello_transport.svg" style="margin-left: 45%;" alt="Admintro logo"--}}
                          {{--style="cursor: default;">--}}
@@ -119,9 +124,9 @@
                 </div>
                 <div class="card-body">
                     <div >
-                    <h5>201 International Cir STE 230, Hunt Valley, MD, 21030</h5>
-                    <h5>Tel No: (240) 489-2730</h5>
-                    <h5>Email: {{ $brand['contact_email'] ?? 'info@hellotransport.com' }}</h5>
+                    <h5>{{ $company['address'] ?? '6340 Security Blvd Ste 100, Baltimore, MD 21207' }}</h5>
+                    <h5>Tel No: {{ $company['phone'] ?? '1 (844) 474-4721' }}</h5>
+                    <h5>Email: {{ $company['contact_email'] ?? 'info@hellotransport.com' }}</h5>
                     </div>
                     <h4 class="c_heading" style=" margin-top: 21px; ">ORDER INFORMATION</h4>
                     <ul class="list-group">
