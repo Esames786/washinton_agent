@@ -125,7 +125,7 @@
                 <div class="card-body">
                     <div >
                     <h5>{{ $company['address'] ?? '6340 Security Blvd Ste 100, Baltimore, MD 21207' }}</h5>
-                    <h5>Tel No: {{ $company['phone'] ?? '1 (844) 474-4721' }}</h5>
+                    <h5>Tel No: {{ implode(' | ', $company['customer_phones'] ?? ['(904) 914-7339', '(310) 697-3710']) }}</h5>
                     <h5>Email: {{ $company['contact_email'] ?? 'info@hellotransport.com' }}</h5>
                     </div>
                     <h4 class="c_heading" style=" margin-top: 21px; ">ORDER INFORMATION</h4>

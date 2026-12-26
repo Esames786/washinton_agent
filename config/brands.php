@@ -42,6 +42,8 @@ return [
             'email'         => 'support@hellotransport.com',
             'contact_email' => 'info@hellotransport.com',
             'phone'     => '1 (844) 474-4721',
+            // Numbers customers see on the printed order summary (client, 27 Dec 2026).
+            'customer_phones' => ['(904) 914-7339', '(310) 697-3710'],
             'footer'    => 'Hello Transport. All Rights Reserved.',
             'logo'      => 'frontend/img/logo/hello_transport.svg',
         ],

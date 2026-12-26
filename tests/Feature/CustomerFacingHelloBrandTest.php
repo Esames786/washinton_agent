@@ -69,7 +69,8 @@ class CustomerFacingHelloBrandTest extends TestCase
 
         $this->assertStringContainsString('Hello Transport</h3>', $html);
         $this->assertStringContainsString('6340 Security Blvd Ste 100, Baltimore, MD 21207', $html);
-        $this->assertStringContainsString('Tel No: 1 (844) 474-4721', $html);
+        $this->assertStringContainsString('Tel No: (904) 914-7339 | (310) 697-3710', $html);
+        $this->assertStringNotContainsString('474-4721', $html);
         $this->assertStringContainsString('Email: info@hellotransport.com', $html);
         $this->assertStringNotContainsString('ShipA1-Transportation', $html);
         $this->assertStringNotContainsString('Hunt Valley', $html);
