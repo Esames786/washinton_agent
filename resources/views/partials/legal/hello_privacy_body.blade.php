@@ -11,7 +11,7 @@
 <p>We use your information to provide vehicle shipping quotes, manage bookings, coordinate transportation, process payments, respond to inquiries, improve our services, and meet applicable legal obligations.</p>
 
 <h2 class="ht-section-title-2">4. SMS Text Messaging</h2>
-<p>By providing a telephone number and submitting a form on our website, you are consenting to be contacted by SMS text message from Hello Transport. Type of messages will include notifications, reminders, etc. Message &amp; data rates may apply. Message frequency may vary. See this <a class="ht-pp-link" href="{{ url('/Privacy-Policy') }}">Privacy Policy</a> and our <a class="ht-pp-link" href="{{ url('/terms-conditions') }}">Terms and Conditions</a>. Reply HELP for more information. You can reply STOP to opt out of further messaging.</p>
+<p>By providing a telephone number and submitting a form on our website, you are consenting to be contacted by SMS text message from Hello Transport. Type of messages will include notifications, reminders, etc. Message &amp; data rates may apply. Message frequency may vary. See this Privacy Policy and our Terms and Conditions. Reply HELP for more information. You can reply STOP to opt out of further messaging.</p>
 
 <h2 class="ht-section-title-2">5. Website Usage and Analytics</h2>
 <p>We may collect information about how visitors use our website, including pages viewed, browser type, IP address, and browsing activity. This information helps us identify technical issues and improve website performance.</p>
