@@ -390,7 +390,7 @@ class FrontendController extends Controller
             }
 
             try {
-                Mail::to('info@hellotransport.com')->send(new QuoteSubmissionMail($query, 'company'));
+                Mail::to('info@hellotransport.com')->send(new QuoteSubmissionMail($query, 'company', $request->boolean('sms_consent')));
                 Log::info('FrontendController: company notification email sent');
             } catch (\Throwable $e) {
                 Log::warning('FrontendController: company email failed', ['error' => $e->getMessage()]);
@@ -559,12 +559,14 @@ class FrontendController extends Controller
             $phone   = $request->Lead_Phone;
             $subject = $request->Lead_Subject ?? 'Website Inquiry';
             $message = $request->Lead_Message ?? '';
+            $smsOk   = $request->boolean('sms_consent') ? 'Yes, ticked the SMS opt-in box' : 'No, do not send text messages';
 
             Mail::raw(
                 "New contact/inquiry from hellotransport.com\n\n"
                 . "Name:    {$name}\n"
                 . "Email:   {$email}\n"
                 . "Phone:   {$phone}\n"
+                . "SMS consent: {$smsOk}\n"
                 . "Subject: {$subject}\n\n"
                 . "Message:\n{$message}",
                 function ($msg) use ($to, $name, $email, $subject) {

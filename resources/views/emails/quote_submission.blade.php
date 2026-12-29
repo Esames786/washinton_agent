@@ -221,6 +221,13 @@
                     </div>
                 @endif
 
+                @if($recipientType === 'company' && $smsConsent !== null)
+                    <div class="detail-row">
+                        <div class="detail-label">SMS consent:</div>
+                        <div class="detail-value">{{ $smsConsent ? 'Yes, ticked the SMS opt-in box' : 'No, do not send text messages' }}</div>
+                    </div>
+                @endif
+
                 @if($order->originzsc)
                     <div class="detail-row">
                         <div class="detail-label">Pickup Location:</div>

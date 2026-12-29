@@ -70,6 +70,10 @@
                     </div>
                 </div>
 
+                <div class="col-lg-12">
+                    @include('partials.legal.sms_consent_checkbox')
+                </div>
+
                 <div class="col-12">
                     <button type="submit" class="default-btn btn-two">
                         <span>Send Message</span>

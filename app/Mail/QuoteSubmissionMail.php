@@ -12,11 +12,13 @@ class QuoteSubmissionMail extends Mailable
 
     public $order;
     public $recipientType; // 'customer' or 'company'
+    public $smsConsent;    // website SMS opt-in checkbox: true / false, null when not asked
 
-    public function __construct($order, $recipientType = 'customer')
+    public function __construct($order, $recipientType = 'customer', $smsConsent = null)
     {
         $this->order = $order;
         $this->recipientType = $recipientType;
+        $this->smsConsent = $smsConsent;
     }
 
     public function build()
@@ -30,6 +32,7 @@ class QuoteSubmissionMail extends Mailable
             ->with([
                 'order' => $this->order,
                 'recipientType' => $this->recipientType,
+                'smsConsent' => $this->smsConsent,
             ]);
     }
 }

@@ -681,6 +681,7 @@
             {{-- Submit --}}
             <div class="row mt-4">
                 <div class="col-lg-12">
+                    @include('partials.legal.sms_consent_checkbox')
                     <button type="submit" class="default-btn" style="width:100%;font-weight:700;font-size:16px;">
                         Submit Quote Request
                     </button>
